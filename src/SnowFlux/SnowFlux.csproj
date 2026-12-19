@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../../assets/app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Description>Interactive desktop snowfall for Windows</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SnowFlux.WindowsSmoke" />
+    <ProjectReference Include="../SnowFlux.Core/SnowFlux.Core.csproj" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <AvaloniaResource Include="../../assets/*.png;../../assets/*.ico" Link="Assets/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

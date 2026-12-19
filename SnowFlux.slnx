@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SnowFlux.Core/SnowFlux.Core.csproj" />
+    <Project Path="src/SnowFlux/SnowFlux.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SnowFlux.Tests/SnowFlux.Tests.csproj" />
+    <Project Path="tests/SnowFlux.WindowsSmoke/SnowFlux.WindowsSmoke.csproj" />
+  </Folder>
+</Solution>
