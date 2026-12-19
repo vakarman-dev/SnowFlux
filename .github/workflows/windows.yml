@@ -1,0 +1,66 @@
+name: Windows x64
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build solution
+        run: dotnet build -c Release
+      - name: Test snow, desktop geometry and preferences
+        run: dotnet test tests/SnowFlux.Tests -c Release --no-build --logger "console;verbosity=normal"
+      - name: Locate NSIS
+        shell: pwsh
+        run: |
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue) -and
+              !(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+          }
+      - name: Publish win-x64 and package both distributions
+        run: python packaging/build.py
+      - name: Exercise the portable application and Win32 overlay
+        shell: pwsh
+        run: |
+          Expand-Archive artifacts/SnowFlux-Portable.zip artifacts/portable
+          dotnet run --no-build -c Release --project tests/SnowFlux.WindowsSmoke -- artifacts/portable/SnowFlux.exe
+      - name: Install for the current user, compare payloads and uninstall
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:LOCALAPPDATA 'Programs\SnowFlux'
+          $install = Start-Process artifacts/SnowFlux-Setup.exe -ArgumentList /S -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
+          $exe = Join-Path $folder 'SnowFlux.exe'
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash artifacts/portable/SnowFlux.exe).Hash) {
+            throw 'The installed EXE differs from the portable EXE'
+          }
+          $remove = Start-Process "$folder\Uninstall.exe" -ArgumentList /S -PassThru -Wait
+          if ($remove.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
+      - name: Upload verified packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SnowFlux-windows-x64
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            artifacts/SnowFlux-Setup.exe
+            artifacts/SnowFlux-Portable.zip
+            artifacts/SHA256SUMS.txt
