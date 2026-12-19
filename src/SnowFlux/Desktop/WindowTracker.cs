@@ -23,7 +23,7 @@ internal static class WindowTracker
 
     // EnumWindows delivers top-level windows in Z order. Keep non-collecting
     // foreground rectangles too: they can hide the edge of a lower window.
-    public static List<WindowFrame> Scan()
+    public static List<WindowFrame> Scan(bool includeClients = false)
     {
         var windows = new List<WindowFrame>(48);
         nint shell = GetShellWindow();
@@ -41,23 +41,19 @@ internal static class WindowTracker
             GetClassName(hwnd, buffer, buffer.Capacity);
             string name = buffer.ToString();
             if (IsDesktop(name)) return true;
-            bool collects = IsTaskbar(name)
-                ? bounds.Width > bounds.Height && bounds.Height >= 10
-                : !IsZoomed(hwnd) && (style & (ExToolWindow | ExNoActivate)) == 0 &&
-                  bounds.Width >= 64 && bounds.Height >= 32 && name is not "#32768" and not "tooltips_class32";
-            windows.Add(new(hwnd, bounds, collects));
+            bool taskbar = IsTaskbar(name);
+            bool application = !taskbar && (style & (ExToolWindow | ExNoActivate)) == 0 &&
+                bounds.Width >= 64 && bounds.Height >= 32 && name is not "#32768" and not "tooltips_class32";
+            bool collects = taskbar ? bounds.Width > bounds.Height && bounds.Height >= 10
+                : application && !IsZoomed(hwnd);
+            windows.Add(new(hwnd, bounds, collects, taskbar, includeClients && application ? Client(hwnd) : null));
             return true;
         }, 0);
         return windows;
     }
 
-    public static RectI? ForegroundClient()
+    private static RectI? Client(nint hwnd)
     {
-        nint hwnd = GetForegroundWindow();
-        if (hwnd == 0 || hwnd == GetShellWindow() || IsIconic(hwnd) || !IsWindowVisible(hwnd)) return null;
-        var buffer = new StringBuilder(128);
-        GetClassName(hwnd, buffer, buffer.Capacity);
-        if (IsDesktop(buffer.ToString()) || IsTaskbar(buffer.ToString())) return null;
         Point origin = default;
         if (!GetClientRect(hwnd, out var rect) || !ClientToScreen(hwnd, ref origin)) return null;
         return new(origin.X, origin.Y, origin.X + rect.Right, origin.Y + rect.Bottom);

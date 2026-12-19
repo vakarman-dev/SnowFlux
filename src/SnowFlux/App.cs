@@ -130,6 +130,7 @@ public sealed class App : Application
             IsVisible = true
         };
         _tray.Clicked += (_, _) => ShowSettings();
+        TrayIcon.SetIcons(this, new TrayIcons { _tray });
     }
 
     private void TogglePause() => Apply(_effect with { Paused = !_effect.Paused, Interactive = false });

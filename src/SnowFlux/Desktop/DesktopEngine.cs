@@ -93,14 +93,17 @@ internal sealed class DesktopEngine : IDisposable
                     nextScan = 0;
                 }
                 if (effect.Interactive && Native.GetAsyncKeyState(0x1B) < 0) Escape?.Invoke();
-                if (now >= nextScan)
+                if (!effect.Paused && now >= nextScan)
                 {
-                    var client = effect.Settings.AutoPause ? WindowTracker.ForegroundClient() : null;
+                    var windows = CollectionsMarshal.AsSpan(WindowTracker.Scan(effect.Settings.AutoPause));
+                    nint foreground = Native.GetForegroundWindow();
                     bool anyFullscreen = false;
                     foreach (var output in outputs)
                     {
-                        output.Suspended = client is { } rect && DesktopLayout.IsFullscreen(output.Display.Bounds, rect);
+                        output.Suspended = effect.Settings.AutoPause &&
+                            DesktopLayout.ShouldPause(output.Display.Bounds, windows, foreground);
                         anyFullscreen |= output.Suspended;
+                        if (!output.Suspended) output.World.SetWindows(windows);
                     }
                     if (fullscreen != anyFullscreen)
                     {
@@ -108,12 +111,6 @@ internal sealed class DesktopEngine : IDisposable
                         FullscreenChanged?.Invoke(fullscreen);
                     }
 
-                    if (!effect.Paused && outputs.Exists(o => !o.Suspended))
-                    {
-                        var windows = WindowTracker.Scan();
-                        foreach (var output in outputs)
-                            if (!output.Suspended) output.World.SetWindows(CollectionsMarshal.AsSpan(windows));
-                    }
                     nextScan = now + 0.08;
                 }
 
@@ -124,7 +121,8 @@ internal sealed class DesktopEngine : IDisposable
                 foreach (var output in outputs)
                 {
                     if (clear) output.World.Clear();
-                    if (effect.Paused || output.Suspended)
+                    bool idle = !effect.Interactive && output.World.TargetCount == 0 && output.World.IsEmpty;
+                    if (effect.Paused || output.Suspended || idle)
                     {
                         output.Window.Hide();
                         output.World.ResetGesture();

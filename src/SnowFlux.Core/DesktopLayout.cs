@@ -11,16 +11,32 @@ public readonly record struct RectI(int Left, int Top, int Right, int Bottom)
         Right >= other.Right - tolerance && Bottom >= other.Bottom - tolerance;
 }
 
-public readonly record struct WindowFrame(long Id, RectI Bounds, bool Collects = true);
+public readonly record struct WindowFrame(
+    long Id, RectI Bounds, bool Collects = true, bool IsTaskbar = false, RectI? Client = null);
 
 // A continuous, unobstructed stretch of one window, in monitor-local pixels.
-public readonly record struct Ledge(long Id, int Left, int Right, int Y, int Headroom);
+public readonly record struct Ledge(long Id, int Left, int Right, int Y, int Headroom, bool IsTaskbar = false);
 
 public static class DesktopLayout
 {
     // Use the client area: a maximized app may have a monitor-sized frame, but
     // its title bar is still visible. Borderless video and games fill the client.
     public static bool IsFullscreen(RectI screen, RectI client) => client.Covers(screen, 1);
+
+    public static bool ShouldPause(RectI screen, ReadOnlySpan<WindowFrame> windows, long foreground)
+    {
+        // A video can remain fullscreen while the user works on another display.
+        // Ignore fullscreen windows hidden behind a normal app at the screen center.
+        int x = screen.Left + screen.Width / 2, y = screen.Top + screen.Height / 2;
+        bool covered = false;
+        foreach (var window in windows)
+        {
+            if (window.Client is not { } client || window.IsTaskbar) continue;
+            if ((!covered || window.Id == foreground) && IsFullscreen(screen, client)) return true;
+            if (window.Bounds.Contains(x, y)) covered = true;
+        }
+        return false;
+    }
 
     public static List<Ledge> Resolve(RectI screen, IReadOnlyList<WindowFrame> frontToBack, int depth)
     {
@@ -36,8 +52,11 @@ public static class DesktopLayout
             if (!window.Collects || y <= screen.Top || y >= screen.Bottom || left >= right || depth <= 0)
                 continue;
 
+            // An auto-hidden taskbar can leave a one-pixel activation strip.
+            if (window.IsTaskbar && Math.Min(bounds.Bottom, screen.Bottom) - y < 8) continue;
+
             spans.Clear();
-            spans.Add(new(window.Id, left, right, y, Math.Min(depth, y - screen.Top)));
+            spans.Add(new(window.Id, left, right, y, Math.Min(depth, y - screen.Top), window.IsTaskbar));
             for (int j = 0; j < i && spans.Count != 0; j++)
             {
                 var cover = frontToBack[j].Bounds;

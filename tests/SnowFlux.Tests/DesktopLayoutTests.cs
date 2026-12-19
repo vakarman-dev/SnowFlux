@@ -50,4 +50,29 @@ public class DesktopLayoutTests
         Assert.False(DesktopLayout.IsFullscreen(Screen, new(-1920, -180, 0, 850)));
         Assert.False(DesktopLayout.IsFullscreen(Screen, new(0, 0, 1920, 1080)));
     }
+
+    [Fact]
+    public void FullscreenVideoOnSecondMonitorStaysPausedWhenMainMonitorGetsFocus()
+    {
+        RectI main = new(0, 0, 2560, 1440);
+        RectI editor = new(25, 30, 1800, 1300);
+        WindowFrame[] windows = [new(1, editor, Client: editor), new(2, Screen, Client: Screen)];
+        Assert.True(DesktopLayout.ShouldPause(Screen, windows, 1));
+        Assert.False(DesktopLayout.ShouldPause(main, windows, 1));
+    }
+
+    [Fact]
+    public void CoveredFullscreenWindowDoesNotPauseAnOrdinaryForegroundApp()
+    {
+        RectI editor = new(-1700, 20, -40, 850);
+        WindowFrame[] windows = [new(1, editor, Client: editor), new(2, Screen, Client: Screen)];
+        Assert.False(DesktopLayout.ShouldPause(Screen, windows, 1));
+    }
+
+    [Fact]
+    public void HiddenTaskbarStripDoesNotCollectSnow()
+    {
+        WindowFrame[] windows = [new(1, new(-1920, 898, 0, 950), IsTaskbar: true)];
+        Assert.Empty(DesktopLayout.Resolve(Screen, windows, 25));
+    }
 }

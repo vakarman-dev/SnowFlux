@@ -53,6 +53,11 @@ public sealed partial class MainWindow : Window
             (screen.WorkingArea.Height - 16) / (706 * RenderScaling)));
         Width = 936 * factor;
         Height = 706 * factor;
+        var area = screen.WorkingArea;
+        int right = area.Right - (int)Math.Ceiling(Width * RenderScaling);
+        int bottom = area.Bottom - (int)Math.Ceiling(Height * RenderScaling);
+        Position = new PixelPoint(Math.Clamp(Position.X, area.X, Math.Max(right, area.X)),
+            Math.Clamp(Position.Y, area.Y, Math.Max(bottom, area.Y)));
     }
 
     internal void Initialize(SnowSettings settings, bool previewOnly)
@@ -64,7 +69,7 @@ public sealed partial class MainWindow : Window
         {
             var label = new TextBlock { Classes = { "field" } };
             var value = new TextBlock { Classes = { "percent" } };
-            var slider = new Slider { Minimum = i == 3 ? -100 : 0, Maximum = 100, Value = values[i] };
+            var slider = new Slider { Margin = new Thickness(0, -6, 0, 0), Minimum = i == 3 ? -100 : 0, Maximum = 100, Value = values[i] };
             var icon = new Shape { Classes = { "symbol" }, Data = Geometry.Parse(Parameters[i].Icon) };
             var heading = new Grid { ColumnDefinitions = new("28,*,Auto"), Height = 22 };
             Grid.SetColumn(label, 1);

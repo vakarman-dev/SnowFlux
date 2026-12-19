@@ -75,23 +75,46 @@ public sealed class SnowWorld
     {
         var ledges = DesktopLayout.Resolve(_screen, windows, _depth);
         var next = new List<SnowBank>(ledges.Count);
+        var unchanged = new HashSet<long>();
+        foreach (var now in windows)
+        {
+            if (!now.Collects) continue;
+            foreach (var old in _windows)
+            {
+                if (old.Id != now.Id) continue;
+                if (now.Bounds == old.Bounds) unchanged.Add(now.Id);
+                break;
+            }
+        }
+
+        // Reuse unchanged cells when an unrelated window moves. A split or
+        // merged span only inherits the visible portion of its old height map.
         foreach (var edge in ledges)
         {
-            var bank = new SnowBank(edge, Scale);
-            foreach (var old in _banks)
+            SnowBank? bank = null;
+            if (unchanged.Contains(edge.Id))
             {
-                if (old.Edge.Id == edge.Id && old.Edge.Y == edge.Y &&
-                    old.Edge.Left < edge.Right && old.Edge.Right > edge.Left &&
-                    Unmoved(edge.Id, windows))
-                    bank.CopyOverlap(old);
+                foreach (var old in _banks)
+                {
+                    if (old.Edge == edge)
+                    {
+                        bank = old;
+                        break;
+                    }
+                    if (old.Edge.Id == edge.Id && old.Edge.Left < edge.Right && old.Edge.Right > edge.Left)
+                    {
+                        bank ??= new SnowBank(edge, Scale);
+                        bank.CopyOverlap(old);
+                    }
+                }
             }
-            next.Add(bank);
+            next.Add(bank ?? new SnowBank(edge, Scale));
         }
 
         // Do not turn newly occluded cells into snow falling over the foreground.
         foreach (var bank in _banks)
         {
-            if (Unmoved(bank.Edge.Id, windows)) continue;
+            if (unchanged.Contains(bank.Edge.Id)) continue;
             for (int i = 0; i < bank.Heights.Length; i++)
             {
                 float height = bank.Heights[i];
@@ -104,15 +127,8 @@ public sealed class SnowWorld
         _windows = windows;
     }
 
-    private bool Unmoved(long id, WindowFrame[] windows)
-    {
-        foreach (var now in windows)
-            if (now.Id == id && now.Collects)
-                foreach (var old in _windows)
-                    if (old.Id == id)
-                        return now.Bounds == old.Bounds;
-        return false;
-    }
+    public bool IsEmpty => _count == 0 && _balls.Count == 0 && HeldBall == null &&
+        !_banks.Exists(bank => bank.Heights.ContainsAnyExcept(0f));
 
     public void Clear()
     {
@@ -204,7 +220,11 @@ public sealed class SnowWorld
             }
             f.Position += (velocity + f.Impulse) * dt;
             f.Impulse *= decay;
-            f.FreeFall -= dt;
+            if (f.FreeFall > 0)
+            {
+                f.Impulse.Y += 550 * Scale * dt;
+                f.FreeFall -= dt;
+            }
 
             if (f.Position.Y > _screen.Height + f.Radius)
             {
@@ -212,26 +232,30 @@ public sealed class SnowWorld
                 continue;
             }
 
+            if (f.Position.X < 0) f.Position.X += _screen.Width;
+            if (f.Position.X >= _screen.Width) f.Position.X -= _screen.Width;
+
             // Sweep across the surface instead of testing a single destination pixel.
             if (f.FreeFall <= 0 && f.Position.Y > previous.Y &&
-                Contact(previous, f.Position, 0) is { } hit)
+                Contact(previous, f.Position, 0, foreground: f.Layer > 0.8f) is { } hit)
             {
                 hit.Deposit(f.Position.X, f.Radius * 0.42f);
                 _flakes[i] = _flakes[--_count];
-                continue;
             }
-            if (f.Position.X < 0) f.Position.X += _screen.Width;
-            if (f.Position.X >= _screen.Width) f.Position.X -= _screen.Width;
         }
     }
 
-    private SnowBank? Contact(Vector2 from, Vector2 to, float radius)
+    private SnowBank? Contact(Vector2 from, Vector2 to, float radius, bool foreground = false)
     {
         SnowBank? hit = null;
         float first = float.MaxValue;
         foreach (var bank in _banks)
         {
-            if (bank.Edge.Y < from.Y + radius || !bank.Contains(to.X)) continue;
+            // A near layer drifts in front of windows, keeping some snowfall
+            // visible below high ledges. The taskbar catches both layers.
+            if (foreground && !bank.Edge.IsTaskbar) continue;
+            if (bank.Edge.Y < from.Y + radius || bank.Edge.Y - bank.Edge.Headroom > to.Y + radius ||
+                !bank.Contains(to.X)) continue;
             float top = bank.Edge.Y - bank.HeightAt(to.X);
             if (to.Y + radius >= top && top < first)
             {

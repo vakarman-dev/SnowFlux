@@ -162,7 +162,7 @@
           </Button>
         </Grid>
         <Grid Grid.Row="2" ColumnDefinitions="392,18,*">
-          <Border Classes="card" Padding="24,17,24,7">
+          <Border Classes="card" Padding="24,20,24,4">
             <UniformGrid x:Name="Fields" Columns="1" Rows="6"/>
           </Border>
           <Grid Grid.Column="2" RowDefinitions="258,16,*">

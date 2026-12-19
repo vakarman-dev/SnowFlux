@@ -25,13 +25,14 @@ internal sealed class Preview : IDisposable
     private readonly Stopwatch _clock = new();
     private readonly Image _control;
     private Vector2? _pointer;
+    private bool _visible;
     private EffectState _effect = new(new());
 
     public Preview(Image control)
     {
         _control = control;
         _control.Source = _image;
-        _world.SetWindows([new(1, new(88, 66, 278, 158)), new(2, new(0, 184, Width, Height))]);
+        _world.SetWindows([new(1, new(88, 66, 278, 158)), new(2, new(0, 184, Width, Height), IsTaskbar: true)]);
         // Start with a visible example of accumulation, then let it evolve.
         for (int i = 0; i < 80; i++) _world.Advance(0.1f);
         _control.PointerMoved += (_, e) =>
@@ -53,6 +54,7 @@ internal sealed class Preview : IDisposable
     {
         set
         {
+            _visible = value;
             _clock.Restart();
             _timer.IsEnabled = value && !_effect.Paused;
             if (value) Render();
@@ -63,7 +65,8 @@ internal sealed class Preview : IDisposable
     {
         _effect = effect;
         _world.Configure(effect.Settings);
-        if (_control.IsEffectivelyVisible) Visible = true;
+        if (!effect.Interactive) _world.ResetGesture();
+        if (_visible) Visible = true;
     }
 
     public void Clear()

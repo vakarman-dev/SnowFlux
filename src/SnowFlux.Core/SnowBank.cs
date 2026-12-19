@@ -2,7 +2,7 @@ namespace SnowFlux.Core;
 
 public sealed class SnowBank
 {
-    private readonly float[] _heights;
+    private readonly float[] _heights, _capacity;
 
     public SnowBank(Ledge edge, float scale)
     {
@@ -10,6 +10,15 @@ public sealed class SnowBank
         int count = Math.Max(1, (int)Math.Ceiling((edge.Right - edge.Left) / (5f * scale)));
         CellWidth = (edge.Right - edge.Left) / (float)count;
         _heights = new float[count];
+        _capacity = new float[count];
+        // Two wavelengths preserve a soft silhouette even after hours of snow.
+        // Screen-relative phase keeps the profile stable when a ledge is split.
+        for (int i = 0; i < count; i++)
+        {
+            float x = Center(i) / scale + edge.Id % 127;
+            float relief = 0.79f + 0.14f * MathF.Sin(x * 0.048f) + 0.07f * MathF.Sin(x * 0.13f);
+            _capacity[i] = edge.Headroom < 5 ? edge.Headroom : edge.Headroom * relief;
+        }
     }
 
     public Ledge Edge { get; }
@@ -27,7 +36,7 @@ public sealed class SnowBank
         for (int i = Math.Max(0, center - 3); i <= Math.Min(_heights.Length - 1, center + 3); i++)
         {
             float weight = (4 - Math.Abs(i - center)) * 0.25f;
-            _heights[i] = Math.Min(Edge.Headroom, _heights[i] + amount * weight);
+            _heights[i] = Math.Min(_capacity[i], _heights[i] + amount * weight);
         }
     }
 
@@ -37,7 +46,7 @@ public sealed class SnowBank
         {
             float x = Center(i);
             if (previous.Contains(x))
-                _heights[i] = Math.Min(previous.HeightAt(x), Edge.Headroom);
+                _heights[i] = Math.Min(previous.HeightAt(x), _capacity[i]);
         }
     }
 

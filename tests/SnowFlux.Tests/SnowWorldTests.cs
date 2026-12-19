@@ -143,4 +143,64 @@ public class SnowWorldTests
         Assert.Equal(normal.Banks[0].Heights.Length, scaled.Banks[0].Heights.Length);
         Assert.Equal(normal.Banks[0].Edge.Headroom * 2, scaled.Banks[0].Edge.Headroom);
     }
+
+    [Fact]
+    public void TaskbarCatchesForegroundSnowBelowAWindow()
+    {
+        var world = new SnowWorld(Screen, 1, new() { Speed = 100, Intensity = 100, Melt = 0 }, 81, prefill: false);
+        world.SetWindows([new(1, new(0, 100, 800, 300)), new(2, new(0, 550, 800, 600), IsTaskbar: true)]);
+        for (int i = 0; i < 600; i++) world.Advance(1f / 60);
+        Assert.True(world.Banks[0].Heights.ToArray().Sum() > 0);
+        Assert.True(world.Banks[1].Heights.ToArray().Sum() > 0);
+    }
+
+    [Fact]
+    public void SaturatedSnowHasACappedAndVariedProfile()
+    {
+        var bank = new SnowBank(new(1, 0, 600, 400, 50), 1);
+        for (int x = 0; x < 600; x++) bank.Deposit(x, 100);
+        var heights = bank.Heights.ToArray();
+        Assert.All(heights, h => Assert.InRange(h, 25, 50));
+        Assert.True(heights.Max() - heights.Min() > 10);
+    }
+
+    [Fact]
+    public void PassiveCursorDeflectsFlakesOnlyWhenEnabled()
+    {
+        var normal = new SnowWorld(Screen, 1, new(), 46);
+        var repel = new SnowWorld(Screen, 1, new(), 46);
+        var disabled = new SnowWorld(Screen, 1, new() { Cursor = false }, 46);
+        var cursor = normal.Flakes[0].Position - new Vector2(30, 0);
+        normal.Advance(1f / 60);
+        repel.Advance(1f / 60, cursor);
+        disabled.Advance(1f / 60, cursor);
+        Assert.True(repel.Flakes[0].Position.X > normal.Flakes[0].Position.X);
+        Assert.Equal(normal.Flakes[0].Position, disabled.Flakes[0].Position);
+    }
+
+    [Fact]
+    public void SpeedSizeAndSignedWindAffectAnExistingSnowfall()
+    {
+        var fast = new SnowWorld(Screen, 1, new(), 32);
+        var slow = new SnowWorld(Screen, 1, new(), 32);
+        fast.Configure(new() { Size = 100, Speed = 100, Wind = 100 });
+        slow.Configure(new() { Size = 0, Speed = 0, Wind = -100 });
+        fast.Advance(1f / 60);
+        slow.Advance(1f / 60);
+        Assert.True(fast.Flakes[0].Radius > slow.Flakes[0].Radius);
+        Assert.True(fast.Flakes[0].Position.X > slow.Flakes[0].Position.X);
+        Assert.True(fast.Flakes[0].Position.Y > slow.Flakes[0].Position.Y);
+    }
+
+    [Fact]
+    public void UnrelatedMovementKeepsTheOriginalBankAndClearLeavesNoActiveSnow()
+    {
+        var world = WithBank();
+        var original = world.Banks.Single();
+        world.SetWindows([Shelf, new(777, new(0, 550, 700, 600))]);
+        Assert.Same(original, world.Banks[0]);
+        Assert.False(world.IsEmpty);
+        world.Clear();
+        Assert.True(world.IsEmpty);
+    }
 }
